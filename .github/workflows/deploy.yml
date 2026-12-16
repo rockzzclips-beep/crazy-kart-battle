@@ -1,0 +1,60 @@
+# Runs on GitHub. It is FREE for the size of this project.
+#
+# 1. "check": every push and pull request is type-checked, tested and built, and scanned for secrets.
+# 2. "deploy": publishes the room server and then the website to Cloudflare, but ONLY when
+#    you have switched it on (see DEPLOY.md, "Automatic updates"). Until then nothing is published.
+name: Check and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+      - run: npm --prefix client ci
+      - run: npm --prefix server ci
+      - run: npx wrangler types
+        working-directory: server
+      - run: npm run check
+      - run: npm test
+      - run: node scripts/preflight.mjs --secrets
+      - run: npm --prefix client run build
+
+  deploy:
+    needs: check
+    # Switched on by creating a repository VARIABLE named AUTO_DEPLOY with the value true.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+      - run: npm --prefix client ci
+      - run: npm --prefix server ci
+      # The server goes first, so a new game never talks to an old server.
+      - run: npm run deploy:server
+      - run: npm run deploy:site

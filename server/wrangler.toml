@@ -1,0 +1,21 @@
+# Cloudflare Worker + Durable Objects for Crazy Kart Battle rooms.
+# Everything here fits in the FREE plan. Do NOT subscribe to "Workers Paid" unless you decide to.
+name = "crazy-kart-server"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+workers_dev = true            # the free https://crazy-kart-server.YOUR-NAME.workers.dev address
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDO"
+
+# The free plan can only use SQLite-backed Durable Objects, so we declare the class this way.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]
+
+[vars]
+# Websites allowed to talk to this server, comma separated, for example:
+#   "https://crazy-kart-battle.pages.dev"
+# Empty = allow everyone (fine for testing on your own computer, NOT for the real launch).
+ALLOWED_ORIGINS = ""

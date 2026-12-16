@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local development (this file is ignored by git). No secrets are needed yet.
+# ALLOWED_ORIGINS=http://localhost:5173

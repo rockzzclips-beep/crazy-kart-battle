@@ -1,0 +1,17 @@
+{
+  "name": "crazy-kart-battle",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Run these from the project root folder (the one that contains client, server and shared).",
+  "scripts": {
+    "setup": "npm --prefix client install && npm --prefix server install",
+    "test": "npm --prefix client test",
+    "check": "npm --prefix client run typecheck && npm --prefix server run typecheck",
+    "preflight": "node scripts/preflight.mjs",
+    "configure": "node scripts/configure.mjs",
+    "site:create": "node scripts/site.mjs create",
+    "deploy:server": "node scripts/preflight.mjs --server && npm --prefix server run deploy",
+    "deploy:site": "node scripts/site.mjs deploy",
+    "deploy": "npm run deploy:server && npm run deploy:site"
+  }
+}
