@@ -14,10 +14,13 @@ const sandbox = () => {
   const d = mkdtempSync(path.join(tmpdir(), 'ckb-deploy-'));
   cpSync(path.join(rootDir, 'scripts'), path.join(d, 'scripts'), { recursive: true });
   mkdirSync(path.join(d, 'server')); mkdirSync(path.join(d, 'client'));
-  cpSync(path.join(rootDir, 'server', 'wrangler.toml'), path.join(d, 'server', 'wrangler.toml'));
+  // Always start from a CLEAN, unconfigured project, whatever the real project looks like now
+  // (once you have published, the real files hold your own addresses).
+  const realToml = readFileSync(path.join(rootDir, 'server', 'wrangler.toml'), 'utf8');
+  writeFileSync(path.join(d, 'server', 'wrangler.toml'), realToml.replace(/^ALLOWED_ORIGINS\s*=\s*".*"\s*$/m, 'ALLOWED_ORIGINS = ""'));
   cpSync(path.join(rootDir, '.gitignore'), path.join(d, '.gitignore'));
   writeFileSync(path.join(d, 'package.json'), '{"type":"module"}');
-  cpSync(path.join(rootDir, 'deploy.config.json'), path.join(d, 'deploy.config.json'));
+  writeFileSync(path.join(d, 'deploy.config.json'), JSON.stringify({ pagesProject: 'crazy-kart-battle', siteUrl: '', serverUrl: '' }, null, 2));
   return d;
 };
 const run = (d: string, script: string, ...args: string[]) => spawnSync(process.execPath, [path.join(d, 'scripts', script), ...args], { cwd: d, encoding: 'utf8' });
