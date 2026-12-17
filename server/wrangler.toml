@@ -18,4 +18,4 @@ new_sqlite_classes = ["RoomDO"]
 # Websites allowed to talk to this server, comma separated, for example:
 #   "https://crazy-kart-battle.pages.dev"
 # Empty = allow everyone (fine for testing on your own computer, NOT for the real launch).
-ALLOWED_ORIGINS = ""
+ALLOWED_ORIGINS = "https://crazy-kart-battle.pages.dev,https://main.crazy-kart-battle.pages.dev"

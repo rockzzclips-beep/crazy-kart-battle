@@ -1,5 +1,5 @@
 {
   "pagesProject": "crazy-kart-battle",
-  "siteUrl": "",
-  "serverUrl": ""
+  "siteUrl": "https://crazy-kart-battle.pages.dev",
+  "serverUrl": "https://crazy-kart-server.crazy-kart-battle-26.workers.dev"
 }
