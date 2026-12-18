@@ -20,7 +20,7 @@ import { EmoteUI } from '../ui/EmoteUI';
 import { Screens, type SetupState, type SetupMode, type ScreenId, type GarageDemo } from '../ui/Screens';
 import { Lobby } from '../ui/Lobby';
 import { Net } from '../net/Net';
-import { lookKart, lookPaint, makeLook, type ResultEntry, type RoomSnapshot, type RosterEntry, type SnapMsg, type StartInfo } from '@shared/protocol';
+import { lookFlame, lookKart, lookPaint, makeLook, type ResultEntry, type RoomSnapshot, type RosterEntry, type SnapMsg, type StartInfo } from '@shared/protocol';
 import { INPUT, SNAP } from '@shared/sim/raceSim';
 import { itemFromCode } from '@shared/sim/powerupCore';
 import { OnlineRace, type RemoteView } from '../net/OnlineRace';
@@ -29,6 +29,7 @@ import type { NetStatus } from '../net/Net';
 import { QUALITIES, QUALITY_ORDER, recommendedQuality, type QualityId } from './Quality';
 import { mulberry32, formatTime } from '../utils/format';
 import { toon, addOutline } from './toon';
+import { FLAMES, flameSparkColor } from './Flames';
 
 const PHYSICS_STEP = 1 / 60;   // physics always runs at a fixed 60 Hz
 const SPARK_COLORS = [0xaee7ff, 0xffa31f, 0xff4fd8];   // drift level 0, 1, 2
@@ -125,8 +126,8 @@ export class Game {
   private setup!: SetupState;
   private champ: Champ | null = null;
   private demoTimer = 0;
-  private garage: { group: THREE.Group; model: KartModel | null; angle: number; t: number; k: number; p: number } | null = null;
-  private garageWant = { k: 0, p: 0 };
+  private garage: { group: THREE.Group; model: KartModel | null; angle: number; t: number; k: number; p: number; f: number } | null = null;
+  private garageWant = { k: 0, p: 0, f: 0 };
   private garageDemo: GarageDemo = { brake: false, boost: false, drift: false };
   /** The karts racing behind the main menu are all driven by the computer. */
   private get demo(): boolean { return this.view === 'menu'; }
@@ -224,7 +225,7 @@ export class Game {
       kartNames: KART_DESIGNS.map((k) => k.name),
       currentKart: () => this.profile.data.kart,
       ownsKart: (i) => this.profile.ownsKart(i),
-      lookOf: (k) => makeLook(k, this.profile.data.paint),
+      lookOf: (k) => makeLook(k, this.profile.data.paint, this.profile.data.flame),
       isRacingOnline: () => this.onlineRacing,
       onStartRace: (info) => this.startOnline(info),
       onSnapshot: (snap) => this.onRoomSnapshot(snap),
@@ -257,7 +258,7 @@ export class Game {
       onSettings: () => { this.syncMenu(); this.menu.open('settings'); },
       onFullscreen: () => this.toggleFullscreen(),
       onScreen: (id) => this.onScreen(id),
-      onGaragePreview: (k, p, demo) => { this.garageWant = { k, p }; this.garageDemo = demo; },
+      onGaragePreview: (k, p, f, demo) => { this.garageWant = { k, p, f }; this.garageDemo = demo; },
       onLookChanged: () => this.applyLook(true),
       onName: (n) => { try { localStorage.setItem('ckb.name', n); } catch { /* ignore */ } this.lobby.setName(n); this.screens.refresh(); },
       toast: (m, ms = 2500) => this.showToast(m, ms),
@@ -445,12 +446,13 @@ export class Game {
     const make = (e: RosterEntry, isMe: boolean): Racer => {
       let spec: KartSpec;
       if (e.cpu < 0) {
-        spec = kartSpec(lookKart(e.kart), lookPaint(e.kart));          // players: their kart and paint
+        spec = kartSpec(lookKart(e.kart), lookPaint(e.kart), lookFlame(e.kart));     // players: their kart, paint and flame
       } else {
         spec = {
           style: KART_DESIGNS[(e.cpu + 1) % KART_DESIGNS.length].style,
           bodyColor: CPU_COLORS[e.cpu % CPU_COLORS.length],
           accentColor: CPU_ACCENTS[e.cpu % CPU_ACCENTS.length],
+          flame: (e.cpu * 3 + 1) % FLAMES.length,
         };
       }
       const r = this.makeRacer(isMe ? 0 : this.racers.length, e.name, spec.bodyColor, spec, isMe ? 'high' : QUALITIES[this.quality].kartDetail);
@@ -639,6 +641,7 @@ export class Game {
         style: KART_DESIGNS[i % KART_DESIGNS.length].style,
         bodyColor: CPU_COLORS[(i - 1) % CPU_COLORS.length],
         accentColor: CPU_ACCENTS[(i - 1) % CPU_ACCENTS.length],
+        flame: (i * 3) % FLAMES.length,
       };
       this.racers.push(this.makeRacer(i, pers.name, spec.bodyColor, spec, QUALITIES[this.quality].kartDetail));
     }
@@ -655,7 +658,7 @@ export class Game {
 
   /** The kart and paint you have equipped in the garage. */
   private playerSpec(): KartSpec {
-    return kartSpec(this.profile.data.kart, this.profile.data.paint);
+    return kartSpec(this.profile.data.kart, this.profile.data.paint, this.profile.data.flame);
   }
 
   /** Puts the equipped kart on the track (after the garage or a reset). */
@@ -853,6 +856,7 @@ export class Game {
       v.drifting = p.drifting; v.driftDir = p.driftDir;
       v.boosting = p.boosting;
       v.boostColor = p.nitroActive ? NITRO_FLAME : DRIFT_FLAME;
+      v.nitroActive = p.nitroActive;
       v.airborne = p.airborne; v.vy = p.vy; v.shield = p.shield > 0;
       r.model.update(dt2, v);
     }
@@ -1187,7 +1191,7 @@ export class Game {
     ring.position.y = 0.03;
     group.add(floor, ring);
     this.scene.add(group);
-    this.garage = { group, model: null, angle: 0.6, t: 0, k: -1, p: -1 };
+    this.garage = { group, model: null, angle: 0.6, t: 0, k: -1, p: -1, f: -1 };
     this.camera.fov = 42;
     this.camera.updateProjectionMatrix();
     this.input.releaseAll();
@@ -1215,12 +1219,13 @@ export class Game {
     const g = this.garage;
     if (!g) return;
     const want = this.garageWant;
-    if (g.k !== want.k || g.p !== want.p) {           // a different kart or paint was chosen
+    if (g.k !== want.k || g.p !== want.p || g.f !== want.f) {           // a different kart, paint or flame was chosen
       if (g.model) { g.group.remove(g.model.root); g.model.dispose(); }
-      g.model = new KartModel(kartSpec(want.k, want.p), 'high');
+      g.model = new KartModel(kartSpec(want.k, want.p, want.f), 'high');
       g.group.add(g.model.root);
       g.k = want.k;
       g.p = want.p;
+      g.f = want.f;
     }
     g.t += dt;
     const d = this.garageDemo;
@@ -1230,7 +1235,7 @@ export class Game {
       g.model.update(dt, {
         speed: d.boost ? 30 : d.drift ? 22 : 6, steer: Math.sin(g.t * 1.6) * (d.drift ? 0.9 : 0.5),
         throttle: true, braking: d.brake, drifting: d.drift, driftDir: 1, boosting: d.boost,
-        boostColor: NITRO_FLAME, airborne: false, vy: 0, shield: false,
+        boostColor: NITRO_FLAME, nitroActive: d.boost, airborne: false, vy: 0, shield: false,
       });
     }
     this.camera.position.set(GARAGE_POS.x, 4.6, GARAGE_POS.z + 12.5);
@@ -1270,9 +1275,11 @@ export class Game {
     }
 
     if (p.boosting) {
-      const color = p.nitroActive ? NITRO_FLAME : DRIFT_FLAME;
+      const st = FLAMES[this.profile.data.flame] ?? FLAMES[0];
+      const nitro = p.nitroActive;
       const n = this.isMobile ? 1 : 2;
       for (let i = 0; i < n; i++) {
+        const color = nitro ? flameSparkColor(st, performance.now() / 1000, rnd) : DRIFT_FLAME;
         const lx = (rnd() < 0.5 ? -0.5 : 0.5), lz = -2.2;
         const x = p.position.x + lx * c + lz * s;
         const z = p.position.z - lx * s + lz * c;
@@ -1282,6 +1289,12 @@ export class Game {
           -s * back + (rnd() - 0.5) * 2, 0.5 + rnd(), -c * back + (rnd() - 0.5) * 2,
           0.2 + rnd() * 0.2, color,
         );
+        if (nitro && st.mode === 'ember') {              // Doom Fire: slow embers that drift upwards
+          this.particles.emit(x, p.position.y + 0.9, z, -s * 3 + (rnd() - 0.5), 3 + rnd() * 2, -c * 3 + (rnd() - 0.5), 0.6 + rnd() * 0.4, st.core);
+        } else if (nitro && st.mode === 'strobe') {      // Lightning: crackling sparks flying to the sides
+          const side = rnd() < 0.5 ? -1 : 1;
+          this.particles.emit(x, p.position.y + 0.9, z, -s * 4 + c * side * 6, 1 + rnd() * 2, -c * 4 - s * side * 6, 0.15 + rnd() * 0.15, 0xffffff);
+        }
       }
     }
   }

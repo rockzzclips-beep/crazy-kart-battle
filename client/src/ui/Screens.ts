@@ -1,5 +1,6 @@
 import { sanitizeName } from '@shared/protocol';
 import { KART_DESIGNS, PAINTS } from '../game/KartModel';
+import { FLAMES } from '../game/Flames';
 import { BADGES, DAILY_BONUS, levelFromXp, type Profile } from '../game/Progress';
 import { formatTime } from '../utils/format';
 
@@ -23,7 +24,7 @@ export interface ScreensHost {
   onSettings(): void;
   onFullscreen(): void;
   onScreen(id: ScreenId): void;                                            // tells the game which scene to show behind
-  onGaragePreview(kart: number, paint: number, demo: GarageDemo): void;
+  onGaragePreview(kart: number, paint: number, flame: number, demo: GarageDemo): void;
   onLookChanged(): void;
   onName(name: string): void;
   toast(msg: string, ms?: number): void;
@@ -44,6 +45,8 @@ export class Screens {
   private setup: SetupState;
   private pk = 0;
   private pp = 0;
+  private pf = 0;
+  private tab: 'kart' | 'flame' = 'kart';
   private demo: GarageDemo = { brake: false, boost: false, drift: false };
   private confirmReset = false;
 
@@ -59,11 +62,11 @@ export class Screens {
     this.id = id;
     this.confirmReset = false;
     this.root.classList.toggle('hidden', id === 'none');
-    if (id === 'garage') { this.pk = this.h.profile.data.kart; this.pp = this.h.profile.data.paint; this.demo = { brake: false, boost: false, drift: false }; }
+    if (id === 'garage') { this.pk = this.h.profile.data.kart; this.pp = this.h.profile.data.paint; this.pf = this.h.profile.data.flame; this.tab = 'kart'; this.demo = { brake: false, boost: false, drift: false }; }
     if (id === 'setup') this.setup = this.h.getSetup();
     this.render();
     this.h.onScreen(id);
-    if (id === 'garage') this.h.onGaragePreview(this.pk, this.pp, this.demo);
+    if (id === 'garage') this.h.onGaragePreview(this.pk, this.pp, this.pf, this.demoNow());
   }
 
   /** Re-draws the current screen (for example after the profile changed). */
@@ -222,8 +225,9 @@ export class Screens {
     const p = this.h.profile;
     const d = KART_DESIGNS[this.pk], pt = PAINTS[this.pp];
     const ks = p.kartState(this.pk), ps = p.paintState(this.pp);
-    const equipped = p.data.kart === this.pk && p.data.paint === this.pp;
-    const canEquip = ks === 'owned' && ps === 'owned' && !equipped;
+    const fs = p.flameState(this.pf), fl = FLAMES[this.pf];
+    const equipped = p.data.kart === this.pk && p.data.paint === this.pp && p.data.flame === this.pf;
+    const canEquip = ks === 'owned' && ps === 'owned' && fs === 'owned' && !equipped;
     const kartBtn = ks === 'owned' ? '<button class="chip on" disabled>✔ Kart owned</button>'
       : ks === 'buy' ? `<button class="chip buy" data-act="buy-kart">Buy kart 🪙${d.cost}</button>`
       : ks === 'coins' ? `<button class="chip" disabled>Need 🪙${d.cost} (you have ${p.coins})</button>`
@@ -232,6 +236,15 @@ export class Screens {
       : ps === 'buy' ? `<button class="chip buy" data-act="buy-paint">Buy paint 🪙${pt.cost}</button>`
       : ps === 'coins' ? `<button class="chip" disabled>Need 🪙${pt.cost} (you have ${p.coins})</button>`
       : `<button class="chip" disabled>🔒 Reach level ${pt.level}</button>`;
+    const flameBtn = fs === 'owned' ? '<button class="chip on" disabled>✔ Flame owned</button>'
+      : fs === 'buy' ? `<button class="chip buy" data-act="buy-flame">Buy flame 🪙${fl.cost}</button>`
+      : fs === 'coins' ? `<button class="chip" disabled>Need 🪙${fl.cost} (you have ${p.coins})</button>`
+      : `<button class="chip" disabled>🔒 Reach level ${fl.level}</button>`;
+    const flameRows = FLAMES.map((f, i) => {
+      const st = p.flameState(i);
+      const tag = st === 'owned' ? (p.data.flame === i ? 'In use' : '✔') : st === 'level' ? `🔒 Lv ${f.level}` : `🪙${f.cost}`;
+      return `<button class="flame-row${i === this.pf ? ' on' : ''}" data-flame="${i}"><span class="fdot" style="--a:${hex(f.outer)};--b:${hex(f.core)}"></span><b>${esc(f.name)}</b><small>${tag}</small></button>`;
+    }).join('');
     const list = KART_DESIGNS.map((k, i) => {
       const st = p.kartState(i);
       const tag = st === 'owned' ? (p.data.kart === i ? 'In use' : '✔') : st === 'level' ? `🔒 Lv ${k.level}` : `🪙${k.cost}`;
@@ -256,12 +269,21 @@ export class Screens {
         </div>
       </div>
       <div class="g-right panel">
+        <div class="g-tabs">
+          <button class="chip${this.tab === 'kart' ? ' on' : ''}" data-tab="kart">🏎️ Kart</button>
+          <button class="chip${this.tab === 'flame' ? ' on' : ''}" data-tab="flame">🔥 Nitro</button>
+        </div>
+        ${this.tab === 'kart' ? `
         <h3>${esc(d.name)}</h3>
         <p class="note">${esc(d.blurb)}<br>All karts handle the same, so races stay fair.</p>
         ${kartBtn}
         <h4>Paint: ${esc(pt.name)}</h4>
         <div class="swatches">${sw}</div>
-        ${paintBtn}
+        ${paintBtn}` : `
+        <h3>${esc(fl.name)}</h3>
+        <p class="note">${esc(fl.blurb)} Other players see your flame too.</p>
+        ${flameBtn}
+        <div class="flame-list">${flameRows}</div>`}
         <button class="big-btn equip" data-act="equip" ${canEquip ? '' : 'disabled'}>${equipped ? '✔ Equipped' : 'Equip'}</button>
       </div></div>`;
   }
@@ -331,6 +353,10 @@ export class Screens {
     const trackBtn = t.closest<HTMLElement>('[data-track]');
     if (trackBtn) { this.setup.track = Number(trackBtn.dataset.track); this.h.saveSetup(this.setup); this.render(); return; }
 
+    const tabBtn = t.closest<HTMLElement>('[data-tab]');
+    if (tabBtn) { this.tab = tabBtn.dataset.tab === 'flame' ? 'flame' : 'kart'; this.preview(); return; }
+    const flameBtn = t.closest<HTMLElement>('[data-flame]');
+    if (flameBtn) { this.pf = Number(flameBtn.dataset.flame); this.preview(); return; }
     const kartBtn = t.closest<HTMLElement>('[data-kart]');
     if (kartBtn) { this.pk = Number(kartBtn.dataset.kart); this.preview(); return; }
     const paintBtn = t.closest<HTMLElement>('[data-paint]');
@@ -370,8 +396,11 @@ export class Screens {
       case 'buy-paint':
         if (p.buyPaint(this.pp)) { this.h.toast(`${PAINTS[this.pp].name} paint is yours!`); this.badgeToast(); this.preview(); }
         break;
+      case 'buy-flame':
+        if (p.buyFlame(this.pf)) { this.h.toast(`${FLAMES[this.pf].name} flame is yours!`); this.badgeToast(); this.preview(); }
+        break;
       case 'equip':
-        if (p.selectLook(this.pk, this.pp)) { this.h.onLookChanged(); this.h.toast('Equipped!'); this.render(); }
+        if (p.selectLook(this.pk, this.pp, this.pf)) { this.h.onLookChanged(); this.h.toast('Equipped!'); this.render(); }
         break;
       case 'reset':
         if (!this.confirmReset) { this.confirmReset = true; this.render(); }
@@ -392,6 +421,9 @@ export class Screens {
 
   private preview(): void {
     this.render();
-    this.h.onGaragePreview(this.pk, this.pp, this.demo);
+    this.h.onGaragePreview(this.pk, this.pp, this.pf, this.demoNow());
   }
+
+  /** On the Nitro tab the preview always shows the flame. */
+  private demoNow(): GarageDemo { return this.tab === 'flame' ? { ...this.demo, boost: true } : this.demo; }
 }

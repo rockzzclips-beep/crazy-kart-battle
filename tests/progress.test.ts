@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { Profile, levelFromXp, xpForLevel, CUP_POINTS, pickDaily, dailyDef, DAILY_POOL, BADGES, dayKey } from '../client/src/game/Progress';
 import { KART_DESIGNS, PAINTS } from '../client/src/game/KartModel';
-import { KART_COUNT, PAINT_COUNT, LOOK_COUNT, makeLook, lookKart, lookPaint, parseClientMessage } from '../shared/protocol';
+import { FLAMES } from '../client/src/game/Flames';
+import { KART_COUNT, PAINT_COUNT, FLAME_COUNT, LOOK_COUNT, makeLook, lookKart, lookPaint, lookFlame, parseClientMessage } from '../shared/protocol';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('  ok', name); };
@@ -17,14 +18,28 @@ class Mem { m = new Map<string, string>(); getItem(k: string) { return this.m.ge
 t('design/paint counts match the protocol', () => {
   assert.equal(KART_DESIGNS.length, KART_COUNT);
   assert.equal(PAINTS.length, PAINT_COUNT);
+  assert.equal(FLAMES.length, FLAME_COUNT);
   assert.equal(new Set(KART_DESIGNS.map((d) => d.style)).size, KART_COUNT);
 });
-t('look codes round-trip', () => {
-  for (let k = 0; k < KART_COUNT; k++) for (let p = 0; p < PAINT_COUNT; p++) {
-    const l = makeLook(k, p);
-    assert.ok(l >= 0 && l < LOOK_COUNT);
-    assert.equal(lookKart(l), k); assert.equal(lookPaint(l), p);
+t('look codes round-trip (kart, paint and flame)', () => {
+  const seen = new Set<number>();
+  for (let k = 0; k < KART_COUNT; k++) for (let p = 0; p < PAINT_COUNT; p++) for (let f = 0; f < FLAME_COUNT; f++) {
+    const l = makeLook(k, p, f);
+    assert.ok(l >= 0 && l < LOOK_COUNT); seen.add(l);
+    assert.equal(lookKart(l), k); assert.equal(lookPaint(l), p); assert.equal(lookFlame(l), f);
   }
+  assert.equal(seen.size, LOOK_COUNT);              // every combination has its own number
+});
+t('kart order never changes (saved profiles store kart numbers)', () => {
+  assert.deepEqual(KART_DESIGNS.slice(0, 10).map((d) => d.style), ['buggy', 'racer', 'cruiser', 'rocket', 'monster', 'bubble', 'wedge', 'pickup', 'hotrod', 'saucer']);
+});
+t('every kart is bought with coins at a level; only the starter is free', () => {
+  assert.equal(KART_DESIGNS[0].cost, 0);
+  KART_DESIGNS.slice(1).forEach((d) => { assert.ok(d.cost >= 100 && d.level >= 2, d.name); });
+  const dread = KART_DESIGNS.find((d) => d.style === 'dreadcrown')!;
+  assert.ok(KART_DESIGNS.every((d) => d === dread || (d.cost < dread.cost && d.level < dread.level)), 'Dreadcrown is the most expensive and the highest level');
+  assert.ok(dread.cost >= 5000);
+  assert.deepEqual(FLAMES.filter((f) => f.cost === 0).length, 1);
 });
 t('server accepts valid looks and rejects bad ones', () => {
   const ok = (kart: number) => parseClientMessage(JSON.stringify({ t: 'join', name: 'Ann', kart }));
@@ -42,18 +57,19 @@ t('levels', () => {
 });
 t('fresh profile owns exactly the free items', () => {
   const p = mk();
-  assert.deepEqual(p.data.karts, [0, 1, 2]);
+  assert.deepEqual(p.data.karts, [0]);
   assert.deepEqual(p.data.paints, [0, 1, 2]);
+  assert.deepEqual(p.data.flames, [0]);
   assert.equal(p.kartState(3), 'level');
 });
 t('buying needs level and coins', () => {
   const p = mk();
   p.data.coins = 1000;
-  assert.equal(p.buyKart(3), false);        // level 2 needed
-  p.data.xp = 100;                          // level 2
+  assert.equal(p.buyKart(3), false);        // level 3 needed
+  p.data.xp = 250;                          // level 3
   assert.equal(p.kartState(3), 'buy');
   assert.equal(p.buyKart(3), true);
-  assert.equal(p.coins, 750);
+  assert.equal(p.coins, 700);
   assert.equal(p.buyKart(3), false);        // already owned
   p.data.coins = 10;
   assert.equal(p.kartState(4), 'level');
@@ -62,8 +78,9 @@ t('buying needs level and coins', () => {
 t('cannot select what you do not own', () => {
   const p = mk();
   assert.equal(p.selectLook(5, 0), false);
-  assert.equal(p.selectLook(1, 2), true);
-  assert.equal(p.data.kart, 1);
+  assert.equal(p.selectLook(1, 2), false);   // Racer is not owned yet
+  assert.equal(p.selectLook(0, 2), true);
+  assert.equal(p.data.paint, 2);
 });
 t('saving and loading', () => {
   const m = new Mem();
@@ -121,7 +138,7 @@ t('rewards: level-up lists what just unlocked', () => {
   p.data.xp = 95;
   const r = p.award({ mode: 'quick', place: 1, racers: 6, coinsCollected: 0, laps: 3, bestLap: null, track: 0 });
   assert.equal(r.levelBefore, 1); assert.ok(r.levelAfter >= 2);
-  assert.ok(r.unlocked.some((s) => s.startsWith('Rocket')));
+  assert.ok(r.unlocked.some((s) => s.startsWith('Racer')));
 });
 t('championship bonus pays for the cup place', () => {
   const p = mk();
@@ -207,7 +224,7 @@ t('badges: paid once, with coins', () => {
 });
 t('badges: buying karts and paints', () => {
   const p = mk(); p.data.xp = 100000; p.data.coins = 100000;
-  p.buyKart(3); p.buyKart(4);                                    // owns 5 karts (3 free + 2)
+  p.buyKart(1); p.buyKart(2); p.buyKart(3); p.buyKart(4);      // owns 5 karts (1 free + 4)
   assert.ok(p.data.badges.includes('karts5'));
   p.buyPaint(3); p.buyPaint(4);
   assert.ok(p.data.badges.includes('paints5'));
@@ -215,7 +232,7 @@ t('badges: buying karts and paints', () => {
 t('badges: every badge has a unique id and can be reached', () => {
   assert.equal(new Set(BADGES.map((b) => b.id)).size, BADGES.length);
   const p = mk(); p.data.stats = { races: 100, wins: 5, podiums: 20, coinsEarned: 5000, cups: 1, online: 9, dailyDone: 12, bestLaps: { '0': 60, '1': 60, '2': 60, '3': 60, '4': 60 } };
-  p.data.xp = 100000; p.data.streak.count = 6; p.data.karts = [0, 1, 2, 3, 4]; p.data.paints = [0, 1, 2, 3, 4];
+  p.data.xp = 100000; p.data.streak.count = 6; p.data.karts = [0, 1, 2, 3, 4, 13]; p.data.paints = [0, 1, 2, 3, 4]; p.data.flames = [0, 1, 2, 3];
   assert.equal(p.checkBadges().length, BADGES.length);
 });
 t('damaged daily data is repaired', () => {
@@ -228,5 +245,45 @@ t('damaged daily data is repaired', () => {
 t('time to reset is under a day', () => {
   const p = new Profile(new Mem(), () => new Date('2026-03-10T18:30:00'));
   assert.deepEqual(p.timeToReset(), { hours: 5, minutes: 30 });
+});
+
+// ------------------------------------------------------------ nitro flames
+t('flames: free one owned, others bought with level and coins', () => {
+  const p = mk();
+  assert.equal(p.flameState(0), 'owned'); assert.equal(p.flameState(1), 'level');
+  assert.equal(p.buyFlame(1), false);
+  p.data.xp = 100; p.data.coins = 100;                        // level 2, 100 coins: Ice Blast costs 150
+  assert.equal(p.flameState(1), 'coins'); assert.equal(p.buyFlame(1), false); assert.equal(p.coins, 100);
+  p.data.coins = 200;
+  assert.equal(p.flameState(1), 'buy'); assert.equal(p.buyFlame(1), true); assert.equal(p.coins, 50);
+  assert.equal(p.buyFlame(1), false); assert.ok(p.ownsFlame(1));
+});
+t('flames: cannot equip one you do not own; equipping keeps kart and paint', () => {
+  const p = mk(); p.data.xp = 100000; p.data.coins = 100000;
+  assert.equal(p.selectLook(0, 0, 4), false); assert.equal(p.data.flame, 0);
+  p.buyFlame(4);
+  assert.equal(p.selectLook(0, 1, 4), true); assert.equal(p.data.flame, 4); assert.equal(p.data.paint, 1);
+  assert.equal(p.selectLook(0, 1), true); assert.equal(p.data.flame, 4);       // flame stays when not given
+});
+t('flames: saved and repaired', () => {
+  const m = new Mem(); const a = new Profile(m, at('2026-03-10'));
+  a.data.xp = 100000; a.data.coins = 5000; a.buyFlame(2); a.selectLook(0, 0, 2);
+  const b = new Profile(m, at('2026-03-10')); assert.equal(b.data.flame, 2); assert.ok(b.ownsFlame(2));
+  m.setItem('ckb.profile.v1', JSON.stringify({ flames: [99, -1, 3, 'x'], flame: 6 }));
+  const c = new Profile(m, at('2026-03-10'));
+  assert.deepEqual(c.data.flames, [0, 3]); assert.equal(c.data.flame, 0);       // 6 is not owned, so it falls back
+  new Profile({ getItem: () => JSON.stringify({ kart: 5, karts: [0, 5] }), setItem: () => {} }, at('2026-03-10'));   // an old save without flames loads fine
+});
+t('flame and Dreadcrown badges', () => {
+  const p = mk(); p.data.xp = 1000000; p.data.coins = 1000000;
+  p.buyFlame(1); p.buyFlame(2); p.buyFlame(3);
+  assert.ok(p.data.badges.includes('flames4'));
+  assert.ok(!p.data.badges.includes('dread'));
+  p.buyKart(13); assert.ok(p.data.badges.includes('dread'));
+});
+t('Dreadcrown needs level 15 and 5000 coins', () => {
+  const p = mk(); p.data.xp = 100000; p.data.coins = 4999;     // level 15 reached, one coin short
+  assert.equal(p.kartState(13), 'coins'); p.data.coins = 5000; assert.equal(p.kartState(13), 'buy');
+  p.data.xp = 3000; assert.equal(p.kartState(13), 'level');
 });
 console.log(`${n} progression tests passed`);

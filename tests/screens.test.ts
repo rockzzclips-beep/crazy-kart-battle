@@ -55,14 +55,14 @@ t('cpu count stays within 0..11', () => {
 t('garage: locked kart cannot be bought without level/coins', () => {
   s.show('garage');
   click('[data-kart="3"]');
-  assert.ok($('.g-right').textContent!.includes('Reach level 2'));
+  assert.ok($('.g-right').textContent!.includes('Reach level 3'));
   assert.ok(!document.querySelector('[data-act="buy-kart"]'));
   assert.equal($('[data-act="equip"]').hasAttribute('disabled'), true);
 });
 t('garage: buy then equip', () => {
-  profile.data.xp = 100; profile.data.coins = 1000; s.refresh();
+  profile.data.xp = 250; profile.data.coins = 1000; s.refresh();
   click('[data-kart="3"]'); click('[data-act="buy-kart"]');
-  assert.ok(profile.ownsKart(3)); assert.equal(profile.coins, 750);
+  assert.ok(profile.ownsKart(3)); assert.equal(profile.coins, 700);
   click('[data-paint="1"]'); click('[data-act="equip"]');
   assert.equal(profile.data.kart, 3); assert.equal(profile.data.paint, 1);
   assert.ok(log.includes('look'));
@@ -71,7 +71,7 @@ t('garage: buy then equip', () => {
 t('garage: preview toggles and arrows', () => {
   click('[data-demo="boost"]'); click('[data-act="next"]'); click('[data-act="prev"]');
   assert.ok(log.some((l) => l.startsWith('preview:')));
-  assert.equal(document.querySelectorAll('.kart-row').length, 10);
+  assert.equal(document.querySelectorAll('.kart-row').length, 14);
   assert.equal(document.querySelectorAll('.swatch').length, 8);
 });
 t('profile: stats, name edit, two-step reset', () => {
@@ -93,17 +93,30 @@ t('daily challenges screen and main menu button', () => {
 });
 t('profile shows the badge collection', () => {
   s.show('profile');
-  assert.equal(document.querySelectorAll('.badge').length, 15);
+  assert.equal(document.querySelectorAll('.badge').length, 17);
   profile.data.badges = ['win']; s.refresh();
   assert.equal(document.querySelectorAll('.badge.got').length, 1);
-  assert.ok($('.badge-sec').textContent!.includes('1/15'));
+  assert.ok($('.badge-sec').textContent!.includes('1/17'));
 });
 t('buying a 5th kart toasts the Garage Owner badge', () => {
   profile.data.xp = 100000; profile.data.coins = 100000; profile.data.badges = [];
   s.show('garage');
-  for (const k of [3, 4]) { click(`[data-kart="${k}"]`); click('[data-act="buy-kart"]'); }
+  for (const k of [1, 2, 3, 4]) { click(`[data-kart="${k}"]`); click('[data-act="buy-kart"]'); }
   assert.ok(profile.data.badges.includes('karts5'));
   assert.ok(log.some((l) => l.startsWith('toast:🏅 Badge: Garage Owner')));
+});
+t('garage: Nitro tab lists the flames, forces the boost preview, buys and equips', () => {
+  profile.reset(); profile.data.xp = 100000; profile.data.coins = 5000; log.length = 0;
+  profile.data.badges = ['finish', 'win', 'podium10', 'races25', 'races100', 'cup', 'coins1000', 'records3', 'records5', 'karts5', 'paints5', 'level10', 'daily10', 'streak5', 'flames4', 'dread', 'online5'];   // keep badge coins out of the sum
+  s.show('garage'); click('[data-tab="flame"]');
+  assert.equal(document.querySelectorAll('.flame-row').length, 8);
+  assert.ok(log.some((l) => l.startsWith('preview:') && l.endsWith('')), 'preview sent');
+  click('[data-flame="4"]'); assert.ok($('.g-right').textContent!.includes('Rainbow'));
+  assert.equal($('[data-act="equip"]').hasAttribute('disabled'), true);                    // not owned yet
+  click('[data-act="buy-flame"]'); assert.ok(profile.ownsFlame(4)); assert.equal(profile.coins, 4400);
+  click('[data-act="equip"]'); assert.equal(profile.data.flame, 4);
+  assert.ok($('[data-act="equip"]').textContent!.includes('Equipped'));
+  click('[data-tab="kart"]'); assert.ok($('.g-right').textContent!.includes('Buggy'));
 });
 t('credits and back navigation', () => { s.show('main'); click('[data-act="credits"]'); assert.equal(s.current, 'credits'); click('.back'); assert.equal(s.current, 'main'); });
 t('hiding the screens empties them', () => { s.show('none'); assert.equal(document.getElementById('screens')!.innerHTML, ''); });

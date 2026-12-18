@@ -1,4 +1,5 @@
 import { KART_DESIGNS, PAINTS } from './KartModel';
+import { FLAMES } from './Flames';
 import { mulberry32 } from '../utils/format';
 
 /**
@@ -39,6 +40,8 @@ export interface ProfileData {
   paints: number[];        // owned paint numbers
   kart: number;            // selected
   paint: number;
+  flames: number[];        // owned nitro flame styles
+  flame: number;           // selected
   stats: Stats;
   daily: DailyState;
   streak: Streak;
@@ -145,6 +148,8 @@ export const BADGES: BadgeDef[] = [
   { id: 'level10', icon: '⭐', name: 'Level 10', how: 'Reach level 10', coins: 200, test: (_d, l) => l >= 10 },
   { id: 'daily10', icon: '📅', name: 'Daily Dedication', how: 'Complete 10 daily challenges', coins: 100, test: (d) => d.stats.dailyDone >= 10 },
   { id: 'streak5', icon: '🔥', name: 'On a Roll', how: 'Race 5 days in a row', coins: 100, test: (d) => d.streak.count >= 5 },
+  { id: 'flames4', icon: '🔥', name: 'Pyromaniac', how: 'Own 4 nitro flame styles', coins: 100, test: (d) => d.flames.length >= 4 },
+  { id: 'dread', icon: '👑', name: 'Dread Lord', how: 'Own the Dreadcrown kart', coins: 400, test: (d) => d.karts.includes(KART_DESIGNS.findIndex((k) => k.style === 'dreadcrown')) },
   { id: 'online5', icon: '🌐', name: 'Team Player', how: 'Finish 5 online races', coins: 100, test: (d) => d.stats.online >= 5 },
 ];
 
@@ -162,6 +167,7 @@ export function levelFromXp(xp: number): { level: number; into: number; need: nu
 
 const KEY = 'ckb.profile.v1';
 const FREE_KARTS = KART_DESIGNS.map((d, i) => (d.cost === 0 ? i : -1)).filter((i) => i >= 0);
+const FREE_FLAMES = FLAMES.map((f, i) => (f.cost === 0 ? i : -1)).filter((i) => i >= 0);
 const FREE_PAINTS = PAINTS.map((p, i) => (p.cost === 0 ? i : -1)).filter((i) => i >= 0);
 const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
@@ -187,7 +193,7 @@ export class Profile {
 
   private fresh(): ProfileData {
     return {
-      v: 1, coins: 0, xp: 0, karts: [...FREE_KARTS], paints: [...FREE_PAINTS], kart: 0, paint: 0,
+      v: 1, coins: 0, xp: 0, karts: [...FREE_KARTS], paints: [...FREE_PAINTS], flames: [...FREE_FLAMES], kart: 0, paint: 0, flame: 0,
       stats: { races: 0, wins: 0, podiums: 0, coinsEarned: 0, cups: 0, online: 0, dailyDone: 0, bestLaps: {} },
       daily: { day: '', picks: [], progress: [], done: [], bonus: false }, streak: { last: '', count: 0 }, badges: [],
     };
@@ -207,6 +213,9 @@ export class Profile {
         const paints = Array.isArray(o.paints) ? o.paints.filter((p) => Number.isInteger(p) && p >= 0 && p < PAINTS.length) : [];
         d.karts = [...new Set([...FREE_KARTS, ...karts])].sort((a, b) => a - b);
         d.paints = [...new Set([...FREE_PAINTS, ...paints])].sort((a, b) => a - b);
+        const flames = Array.isArray(o.flames) ? o.flames.filter((f) => Number.isInteger(f) && f >= 0 && f < FLAMES.length) : [];
+        d.flames = [...new Set([...FREE_FLAMES, ...flames])].sort((a, b) => a - b);
+        d.flame = d.flames.includes(num(o.flame)) ? num(o.flame) : 0;
         d.kart = d.karts.includes(num(o.kart)) ? num(o.kart) : 0;
         d.paint = d.paints.includes(num(o.paint)) ? num(o.paint) : 0;
         const s = o.stats ?? ({} as Partial<Stats>);
@@ -256,6 +265,13 @@ export class Profile {
     if (this.level < d.level) return 'level';
     return this.coins >= d.cost ? 'buy' : 'coins';
   }
+  flameState(i: number): 'owned' | 'buy' | 'coins' | 'level' {
+    if (this.ownsFlame(i)) return 'owned';
+    const f = FLAMES[i];
+    if (this.level < f.level) return 'level';
+    return this.coins >= f.cost ? 'buy' : 'coins';
+  }
+  ownsFlame(i: number): boolean { return this.data.flames.includes(i); }
   paintState(i: number): 'owned' | 'buy' | 'coins' | 'level' {
     if (this.ownsPaint(i)) return 'owned';
     const p = PAINTS[i];
@@ -264,10 +280,11 @@ export class Profile {
   }
 
   // ---------------------------------------------------------------- changes
-  selectLook(kart: number, paint: number): boolean {
-    if (!this.ownsKart(kart) || !this.ownsPaint(paint)) return false;
+  selectLook(kart: number, paint: number, flame: number = this.data.flame): boolean {
+    if (!this.ownsKart(kart) || !this.ownsPaint(paint) || !this.ownsFlame(flame)) return false;
     this.data.kart = kart;
     this.data.paint = paint;
+    this.data.flame = flame;
     this.save();
     return true;
   }
@@ -277,6 +294,16 @@ export class Profile {
     this.data.coins -= KART_DESIGNS[i].cost;
     this.data.karts.push(i);
     this.data.karts.sort((a, b) => a - b);
+    this.checkBadges();
+    this.save();
+    return true;
+  }
+
+  buyFlame(i: number): boolean {
+    if (this.flameState(i) !== 'buy') return false;
+    this.data.coins -= FLAMES[i].cost;
+    this.data.flames.push(i);
+    this.data.flames.sort((a, b) => a - b);
     this.checkBadges();
     this.save();
     return true;
@@ -430,6 +457,7 @@ export class Profile {
     const unlocked: string[] = [];
     for (let l = before + 1; l <= after; l++) {
       KART_DESIGNS.forEach((d, i) => { if (!this.ownsKart(i) && d.level === l) unlocked.push(`${d.name} (kart, 🪙${d.cost})`); });
+      FLAMES.forEach((f, i) => { if (!this.ownsFlame(i) && f.level === l) unlocked.push(`${f.name} (nitro flame, 🪙${f.cost})`); });
       PAINTS.forEach((p, i) => { if (!this.ownsPaint(i) && p.level === l) unlocked.push(`${p.name} (paint, 🪙${p.cost})`); });
     }
     const badges = this.checkBadges().map((b) => ({ icon: b.icon, name: b.name, coins: b.coins }));

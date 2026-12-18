@@ -468,3 +468,16 @@ html, body {
 .emote-line b { margin-right: calc(2 * var(--u)); }
 @keyframes pop-in { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .rewards .line { font-weight: 700; font-size: calc(11 * var(--u)); margin: calc(2 * var(--u)) 0; }
+
+/* ---- garage: nitro flames tab ---- */
+.g-tabs { display: flex; gap: calc(6 * var(--u)); margin-bottom: calc(6 * var(--u)); }
+.g-tabs .chip { flex: 1; text-align: center; }
+.flame-list { display: flex; flex-direction: column; gap: calc(4 * var(--u)); margin: calc(4 * var(--u)) 0; }
+.flame-row {
+  display: flex; align-items: center; gap: calc(7 * var(--u)); cursor: pointer; touch-action: manipulation; text-align: left;
+  font: 800 calc(11 * var(--u)) var(--font); color: var(--ink); background: #fff; border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(10 * var(--u)); padding: calc(4 * var(--u)) calc(8 * var(--u));
+}
+.flame-row b { flex: 1; }
+.flame-row small { font-size: calc(10 * var(--u)); white-space: nowrap; }
+.flame-row.on { background: var(--sun); box-shadow: 0 calc(2 * var(--u)) 0 var(--ink); }
+.fdot { flex: none; width: calc(18 * var(--u)); height: calc(18 * var(--u)); border-radius: 50%; border: calc(2 * var(--u)) solid var(--ink); background: radial-gradient(circle at 35% 35%, var(--b), var(--a) 70%); }

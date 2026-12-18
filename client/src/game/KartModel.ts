@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon, toonGradient, addOutline, isOutlineMaterial } from './toon';
+import { FLAMES, rainbowColor } from './Flames';
 
 export type KartStyle =
   | 'buggy' | 'racer' | 'cruiser' | 'rocket' | 'monster'
-  | 'bubble' | 'wedge' | 'pickup' | 'hotrod' | 'saucer';
+  | 'bubble' | 'wedge' | 'pickup' | 'hotrod' | 'saucer'
+  | 'shark' | 'tank' | 'drake' | 'dreadcrown';
 
 export interface KartSpec {
   bodyColor: number;
   accentColor: number;
   style: KartStyle;
   name?: string;
+  flame?: number;        // nitro flame style (index into FLAMES)
 }
 
 /** One kart design in the garage. The first three are free; the rest are bought with coins at a level. */
@@ -24,16 +27,20 @@ export interface KartDesign {
 
 /** The order here is the kart number used everywhere (profile, lobby, server). Keep it at KART_COUNT entries. */
 export const KART_DESIGNS: KartDesign[] = [
-  { style: 'buggy', name: 'Buggy', blurb: 'Round, bouncy and friendly. A great first kart.', cost: 0, level: 1 },
-  { style: 'racer', name: 'Racer', blurb: 'Pointed nose, open wheels and a big rear wing.', cost: 0, level: 1 },
-  { style: 'cruiser', name: 'Cruiser', blurb: 'Wide and chunky with a roll bar.', cost: 0, level: 1 },
-  { style: 'rocket', name: 'Rocket', blurb: 'Long and slim with a tall tail fin.', cost: 250, level: 2 },
-  { style: 'monster', name: 'Monster', blurb: 'Giant wheels, a roll cage and a bull bar.', cost: 400, level: 3 },
-  { style: 'bubble', name: 'Bubble Bug', blurb: 'A glassy dome on a round little body.', cost: 300, level: 4 },
-  { style: 'wedge', name: 'Wedge', blurb: 'Low and flat with side pods and a huge wing.', cost: 500, level: 5 },
-  { style: 'pickup', name: 'Pickup', blurb: 'Hauls a bed full of crates.', cost: 350, level: 6 },
-  { style: 'hotrod', name: 'Hot Rod', blurb: 'Blower engine, tall pipes and flame decals.', cost: 600, level: 7 },
-  { style: 'saucer', name: 'Saucer', blurb: 'A flying-saucer kart with a glass dome.', cost: 800, level: 8 },
+  { style: 'buggy', name: 'Buggy', blurb: 'Round, bouncy and friendly. Your starter kart.', cost: 0, level: 1 },
+  { style: 'racer', name: 'Racer', blurb: 'Pointed nose, open wheels and a big rear wing.', cost: 150, level: 2 },
+  { style: 'cruiser', name: 'Cruiser', blurb: 'Wide and chunky with a roll bar.', cost: 200, level: 2 },
+  { style: 'rocket', name: 'Rocket', blurb: 'Long and slim with a tall tail fin.', cost: 300, level: 3 },
+  { style: 'monster', name: 'Monster', blurb: 'Giant wheels, a roll cage and a bull bar.', cost: 500, level: 5 },
+  { style: 'bubble', name: 'Bubble Bug', blurb: 'A glassy dome on a round little body.', cost: 400, level: 4 },
+  { style: 'wedge', name: 'Wedge', blurb: 'Low and flat with side pods and a huge wing.', cost: 700, level: 7 },
+  { style: 'pickup', name: 'Pickup', blurb: 'Hauls a bed full of crates.', cost: 600, level: 6 },
+  { style: 'hotrod', name: 'Hot Rod', blurb: 'Blower engine, tall pipes and flame decals.', cost: 900, level: 8 },
+  { style: 'saucer', name: 'Saucer', blurb: 'A flying-saucer kart with a glass dome.', cost: 1100, level: 9 },
+  { style: 'shark', name: 'Sharkster', blurb: 'Fin, teeth and a very hungry nose.', cost: 1300, level: 10 },
+  { style: 'tank', name: 'Battle Tank', blurb: 'Armoured guards and a big cannon.', cost: 1600, level: 11 },
+  { style: 'drake', name: 'Drake', blurb: 'A dragon with horns, spines and wings.', cost: 2000, level: 12 },
+  { style: 'dreadcrown', name: 'Dreadcrown', blurb: 'A dark tyrant\'s throne on wheels, with a spinning rune halo. The rarest kart.', cost: 5000, level: 15 },
 ];
 
 /** Paint jobs: body colour + accent colour. */
@@ -49,10 +56,10 @@ export const PAINTS: Paint[] = [
   { name: 'Gold', body: 0xf2b705, accent: 0xffffff, cost: 500, level: 6 },
 ];
 
-export function kartSpec(kart: number, paint: number): KartSpec {
+export function kartSpec(kart: number, paint: number, flame = 0): KartSpec {
   const d = KART_DESIGNS[kart] ?? KART_DESIGNS[0];
   const p = PAINTS[paint] ?? PAINTS[0];
-  return { style: d.style, bodyColor: p.body, accentColor: p.accent, name: d.name };
+  return { style: d.style, bodyColor: p.body, accentColor: p.accent, name: d.name, flame };
 }
 
 interface StyleCfg {
@@ -84,6 +91,10 @@ const STYLES: Record<KartStyle, StyleCfg> = {
   wedge: { ...BASE, shell: 'box', sx: 1.5, sy: 1, sz: 1, half: 1.9, hy: 0.4, front: 1.4, rear: -1.3, wheelX: 1.4, wheelR: 0.5, wheelW: 0.6, seatZ: -0.5, fenders: false, nose: 'none', lampX: 0.7 },
   pickup: { ...BASE, sx: 1.35, sy: 1.0, sz: 0.7, half: 1.7, hy: 0.525, front: 1.3, rear: -1.2, wheelX: 1.4, wheelR: 0.6, wheelW: 0.55, seatZ: 0.15 },
   hotrod: { ...BASE, sx: 0.95, sy: 1.3, sz: 0.6, half: 2.21, hy: 0.45, front: 1.55, rear: -1.45, wheelX: 1.2, wheelR: 0.42, wheelW: 0.45, rearScale: 1.5, seatZ: -0.6, fenders: false, nose: 'none' },
+  shark: { ...BASE, sx: 1.1, sy: 1.3, sz: 0.75, half: 2.21, hy: 0.5625, front: 1.55, rear: -1.45, wheelX: 1.25, wheelR: 0.5, wheelW: 0.5, seatZ: -0.4, fenders: false, nose: 'none', stripes: false },
+  tank: { ...BASE, shell: 'box', sx: 1.55, sy: 1, sz: 1, half: 1.65, hy: 0.5, lift: 0.1, front: 1.2, rear: -1.15, wheelX: 1.5, wheelR: 0.6, wheelW: 0.9, seatZ: -0.75, fenders: false, nose: 'none', stripes: false, lampX: 0.8 },
+  drake: { ...BASE, sx: 1.05, sy: 1.2, sz: 0.65, half: 2.04, hy: 0.4875, front: 1.5, rear: -1.4, wheelX: 1.2, wheelR: 0.5, wheelW: 0.5, seatZ: -0.5, fenders: false, nose: 'none' },
+  dreadcrown: { ...BASE, sx: 1.2, sy: 1.15, sz: 0.7, half: 1.955, hy: 0.525, front: 1.4, rear: -1.3, wheelX: 1.4, wheelR: 0.6, wheelW: 0.65, seatZ: -0.35, fenders: true, nose: 'none', stripes: false },
   saucer: { ...BASE, shell: 'sphere', sx: 1.75, sy: 1, sz: 1, half: 1.7, hy: 0.5, lift: 0.1, front: 1.1, rear: -1.05, wheelX: 1.35, wheelR: 0.5, wheelW: 0.5, seatZ: -0.1, fenders: false, nose: 'none', canopy: true, lampX: 0.7, lampZ: 0.78, stripes: false },
 };
 
@@ -125,7 +136,8 @@ export interface KartVisual {
   drifting: boolean;
   driftDir: number;
   boosting: boolean;
-  boostColor: number;   // flame colour
+  boostColor: number;   // flame colour for a drift boost
+  nitroActive?: boolean;   // true = use the owner's nitro flame style
   airborne: boolean;
   vy: number;
   shield: boolean;
@@ -144,6 +156,8 @@ export class KartModel {
   private readonly spinners: THREE.Group[] = [];
   private readonly scarf: THREE.Group[] = [];
   private readonly flames: THREE.Mesh[] = [];
+  private readonly cores: THREE.Mesh[] = [];     // the bright centre of each flame
+  private halo: THREE.Object3D | null = null;     // the spinning rune ring on the Dreadcrown
   private readonly brakeMat: THREE.MeshToonMaterial;
   private readonly bubble: THREE.Mesh;
   private readonly wheelR: number;
@@ -294,6 +308,12 @@ export class KartModel {
       f.visible = false;
       this.body.add(f);
       this.flames.push(f);
+      const core = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.95 }));
+      core.rotation.x = -Math.PI / 2;
+      core.position.set(x, bodyY + 0.15, this.flameBaseZ - 0.5);
+      core.visible = false;
+      this.body.add(core);
+      this.cores.push(core);
     }
 
     // Lights
@@ -376,6 +396,111 @@ export class KartModel {
           add(fl, x * (cfg.sx * 0.75 * 0.62), bodyY + 0.02, half - 1.0, 0.0);
         }
         break;
+      case 'shark': {
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.2, 14), bodyMat);
+        nose.rotation.x = Math.PI / 2;
+        add(nose, 0, bodyY - 0.05, half + 0.25, 0.06);
+        box(1.0, 0.2, 0.7, darkMat, 0, bodyY - 0.27, half - 0.05);                         // mouth
+        for (let k = -2; k <= 2; k++) {                                                    // teeth
+          const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 5), whiteMat);
+          tooth.rotation.x = Math.PI;
+          add(tooth, k * 0.18, bodyY - 0.2, half + 0.1);
+        }
+        const fin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.2, 4), bodyMat);          // back fin
+        fin.scale.set(0.3, 1, 1);
+        fin.rotation.x = -0.4;
+        add(fin, 0, top + 0.5, -1.0, 0.05);
+        for (const x of [-1, 1]) {
+          add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), whiteMat), x * 0.52, bodyY + 0.2, half - 0.3);   // eyes
+          add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), darkMat), x * 0.52, bodyY + 0.2, half - 0.18);
+          const flipper = box(0.8, 0.06, 0.5, accentMat, x * 0.95, bodyY - 0.12, 0.3, 0.03);
+          flipper.rotation.z = -x * 0.5;
+        }
+        const tailTop = box(0.08, 0.9, 0.7, bodyMat, 0, bodyY + 0.35, -(half + 0.05), 0.05);
+        tailTop.rotation.x = 0.5;
+        const tailLow = box(0.08, 0.6, 0.5, bodyMat, 0, bodyY - 0.2, -half, 0.05);
+        tailLow.rotation.x = -0.5;
+        break;
+      }
+      case 'tank': {
+        for (const x of [-1, 1]) {                                                         // guards over the wheels
+          box(1.0, 0.1, 2.8, bodyMat, x * cfg.wheelX, cfg.wheelR * 2 + 0.12, 0, 0.04);
+          box(0.12, 0.55, 2.6, accentMat, x * (cfg.wheelX - 0.45), cfg.wheelR * 2 - 0.15, 0);
+        }
+        const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.45, 12), bodyMat);
+        add(turret, 0, top + 0.22, 0.55, 0.05);
+        cyl(0.12, 1.9, chromeMat, 0, top + 0.3, 1.7, 0.04, 'z');                            // cannon
+        box(0.3, 0.3, 0.25, darkMat, 0, top + 0.3, 2.7);
+        add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10), accentMat), 0, top + 0.5, 0.55);   // hatch
+        cyl(0.03, 1.2, darkMat, 0.9, top + 0.6, -1.3);                                      // antenna
+        add(new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), accentMat), 0.9, top + 1.22, -1.3);
+        box(2.2, 0.5, 0.15, accentMat, 0, bodyY, half + 0.05, 0.04);
+        break;
+      }
+      case 'drake': {
+        box(0.9, 0.45, 1.0, bodyMat, 0, bodyY, half + 0.3, 0.05);                           // snout
+        for (const x of [-1, 1]) {
+          box(0.1, 0.08, 0.06, darkMat, x * 0.2, bodyY + 0.15, half + 0.82);                // nostrils
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.8, 6), accentMat);
+          horn.rotation.x = -0.9;
+          add(horn, x * 0.4, bodyY + 0.6, half - 0.2, 0.03);
+          add(new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), lightMat), x * 0.4, bodyY + 0.3, half + 0.1);   // eyes
+          add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), darkMat), x * 0.4, bodyY + 0.3, half + 0.19);
+          const wing = box(1.4, 0.05, 0.9, accentMat, x * 0.9, top + 0.45, -1.1, 0.03);      // wings
+          wing.rotation.z = -x * 0.55;
+          const bone = box(1.5, 0.05, 0.06, darkMat, x * 0.9, top + 0.47, -0.7);
+          bone.rotation.z = -x * 0.55;
+        }
+        for (const z of [0.75, 0.3, -1.25, -1.65]) {                                        // spines
+          add(new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.55, 5), accentMat), 0, top + 0.22, z, 0.03);
+        }
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.2, 8), bodyMat);
+        tail.rotation.x = -Math.PI / 2;
+        add(tail, 0, bodyY, -(half + 0.45), 0.05);
+        break;
+      }
+      case 'dreadcrown': {
+        const glow = new THREE.MeshBasicMaterial({ color: spec.accentColor });
+        const pg = new THREE.ConeGeometry(0.5, 1.4, 4);                                     // angular prow
+        pg.rotateY(Math.PI / 4);
+        const prow = new THREE.Mesh(pg, darkMat);
+        prow.rotation.x = Math.PI / 2;
+        add(prow, 0, bodyY, half + 0.45, 0.06);
+        for (const x of [-1, 1]) {
+          const pauldron = box(0.7, 0.12, 1.4, darkMat, x * 1.0, top + 0.1, -0.1, 0.05);   // shoulder armour
+          pauldron.rotation.z = -x * 0.35;
+          const blade = box(0.1, 0.3, 1.8, accentMat, x * 0.95, bodyY + 0.05, 0.2);          // side blades
+          blade.rotation.y = -x * 0.15;
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.6, 6), darkMat);         // helmet horns
+          horn.rotation.z = -x * 0.7;
+          add(horn, x * 0.4, top + 1.55, seatZ - 0.1, 0.03);
+          box(0.18, 0.07, 0.05, glow, x * 0.2, top + 1.13, seatZ + 0.5);                      // glowing eyes
+          cyl(0.17, 1.1, chromeMat, x * 0.6, bodyY + 0.7, -(half - 0.25), 0.04);              // twin exhaust stacks
+          cyl(0.21, 0.1, glow, x * 0.6, bodyY + 1.25, -(half - 0.25));
+        }
+        for (let k = 0; k < 7; k++) {                                                       // crown of spikes behind the driver
+          const a = ((k - 3) / 3) * 1.15;
+          const len = 0.55 + 0.55 * Math.cos(a * 1.2);
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12, len, 5), darkMat);
+          spike.rotation.z = -a * 0.5;
+          add(spike, Math.sin(a) * 1.0, top + len / 2 + 0.05, seatZ - 0.45 - Math.cos(a) * 0.55, 0.03);
+        }
+        const halo = new THREE.Group();                                                     // spinning rune ring
+        halo.position.set(0, top + 2.05, seatZ - 0.1);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.06, 6, 36), glow);
+        ring.rotation.x = Math.PI / 2;
+        halo.add(ring);
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2;
+          const rune = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.2), darkMat);
+          rune.position.set(Math.cos(ang) * 1.1, 0, Math.sin(ang) * 1.1);
+          rune.rotation.y = -ang;
+          halo.add(rune);
+        }
+        this.body.add(halo);
+        this.halo = halo;
+        break;
+      }
       case 'saucer': {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 6, 28), accentMat);
         ring.rotation.x = Math.PI / 2;
@@ -500,12 +625,49 @@ export class KartModel {
     this.brakeMat.emissive.setHex(v.braking ? 0xff2020 : 0x220000);
     this.brakeMat.color.setHex(v.braking ? 0xff4444 : 0x992222);
 
-    for (const f of this.flames) {
+    if (this.halo) {                    // the Dreadcrown's rune ring turns and bobs
+      this.halo.rotation.y += dt * 1.6;
+      this.halo.position.y += Math.sin(this.time * 2.2) * dt * 0.08;
+    }
+
+    // Nitro flames: the owner's flame style. A drift boost is always a plain blue cone.
+    const st = FLAMES[this.spec.flame ?? 0] ?? FLAMES[0];
+    const nitro = v.nitroActive === true;
+    const t = this.time;
+    for (let i = 0; i < this.flames.length; i++) {
+      const f = this.flames[i], core = this.cores[i];
       f.visible = v.boosting;
-      if (v.boosting) {
-        f.scale.y = 0.8 + Math.random() * 0.7;
-        f.position.z = this.flameBaseZ - 0.7 * f.scale.y;
-        (f.material as THREE.MeshBasicMaterial).color.setHex(v.boostColor);
+      if (!v.boosting) { core.visible = false; continue; }
+      const outerMat = f.material as THREE.MeshBasicMaterial;
+      if (!nitro) {
+        const len = 0.8 + Math.random() * 0.7;
+        f.scale.set(1, len, 1);
+        f.position.z = this.flameBaseZ - 0.7 * len;
+        outerMat.color.setHex(v.boostColor);
+        core.visible = false;
+        continue;
+      }
+      let len = (0.8 + Math.random() * 0.7) * st.len;
+      let color = st.outer;
+      switch (st.mode) {
+        case 'rainbow': color = rainbowColor((t * 0.9 + i * 0.25) % 1); break;
+        case 'strobe': {                                       // fast flashes: long yellow, then short white
+          const on = Math.sin(t * 70 + i * 2) > -0.3;
+          len = on ? (0.7 + Math.random()) * st.len : 0.25;
+          color = on ? st.outer : 0xffffff;
+          break;
+        }
+        case 'ember': len = (1.0 + 0.45 * Math.sin(t * 5 + i * 1.7)) * st.len; break;      // slow rolling fire
+        default: break;
+      }
+      f.scale.set(st.width, len, st.width);
+      f.position.z = this.flameBaseZ - 0.7 * len;
+      outerMat.color.setHex(color);
+      core.visible = st.mode !== 'solid';
+      if (core.visible) {
+        core.scale.set(st.width * 0.5, len * 0.65, st.width * 0.5);
+        core.position.z = this.flameBaseZ - 0.7 * core.scale.y;
+        (core.material as THREE.MeshBasicMaterial).color.setHex(st.core);
       }
     }
   }

@@ -5,6 +5,7 @@ Browser-based 3D cartoon kart racing. Built in phases. Budget: ₹0.
 ## Status: Phase 8 of 10 (menus, garage, progression) + extras
 
 Done so far:
+- [x] Phase 8c: **14 karts**, all bought with coins at a level (only the starter Buggy is free; prices 150 to 5,000 coins, levels 2 to 15), including four new designs (Sharkster, Battle Tank, Drake and the top-priced **Dreadcrown**, an original dark-tyrant kart with a spinning rune halo); **8 nitro flame styles** bought with coins (Classic, Ice Blast, Toxic, Royal, Rainbow, Plasma, Lightning, Doom Fire), each with its own animation and sparks, shown to other players online; a Nitro tab in the garage with a live flame preview; two new badges.
 - [x] Phase 8 extras: **daily challenges** (3 a day: one easy, one medium, one hard, the same for everyone on a given date; rewards paid when you finish the race; a bonus for finishing all three), a **day streak** bonus, **15 collectible badges** with coin rewards (shown in your profile and on the results card), and **online emotes / quick chat**: 12 preset messages (6 free, 6 unlocked by level), checked and rate-limited by the server (one per 1.5 s), shown in a small feed. No free text can be sent.
 - [x] Phase 8: real main menu with a live demo race behind it (all 12 required entries), game-mode and track selection, Quick Race, Time Trial (no CPU or items, best-lap records), Championship (3 or 5 races, points 15/12/10/8/6/5/4/3/2/1, cup standings), Kart Garage with a 3D turntable preview (brake lights, boost and drift demos), 10 kart designs (Buggy, Racer, Cruiser free; Rocket, Monster, Bubble Bug, Wedge, Pickup, Hot Rod, Saucer unlocked with level + coins), 8 paint jobs, player profile (name, level, XP, coins, wins, podiums, best laps), XP and level system, coin rewards by finishing place, settings screen, credits. Your kart and paint show to other players online.
 - [x] Phase 1: Vite + TypeScript + Three.js, procedural kart and track, chase camera, driving, walls, fixed 60 Hz physics, countdown, timer, checkpoints, 3 laps, results, keyboard + touch controls
@@ -34,7 +35,7 @@ npm run deploy:site
 Other useful commands: `npm run preflight` (safety check), `npm run check` (type checks), `npm test`, `npm run deploy` (server, then site).
 
 ## Requirements
-- Node.js 20 LTS or newer: https://nodejs.org (check with `node -v`)
+- Node.js 22 LTS (22.19 or newer; the Cloudflare tool "wrangler" needs it): https://nodejs.org (check with `node -v`)
 - VS Code: https://code.visualstudio.com
 - Git (needed from Phase 10): https://git-scm.com
 

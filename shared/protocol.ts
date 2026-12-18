@@ -5,13 +5,15 @@
  */
 
 export const MAX_RACERS = 12;          // humans + CPU racers together
-export const KART_COUNT = 10;         // kart designs (see client KART_DESIGNS)
+export const KART_COUNT = 14;         // kart designs (see client KART_DESIGNS)
 export const PAINT_COUNT = 8;         // paint jobs (see client PAINTS)
-/** A kart's look travels as ONE number: design + paint * KART_COUNT. */
-export const LOOK_COUNT = KART_COUNT * PAINT_COUNT;
+export const FLAME_COUNT = 8;         // nitro flame styles (see client FLAMES)
+/** A kart's look travels as ONE number: kart + paint * KART_COUNT + flame * KART_COUNT * PAINT_COUNT. */
+export const LOOK_COUNT = KART_COUNT * PAINT_COUNT * FLAME_COUNT;
 export const lookKart = (look: number): number => ((look % KART_COUNT) + KART_COUNT) % KART_COUNT;
-export const lookPaint = (look: number): number => Math.min(PAINT_COUNT - 1, Math.max(0, Math.floor(look / KART_COUNT)));
-export const makeLook = (kart: number, paint: number): number => kart + paint * KART_COUNT;
+export const lookPaint = (look: number): number => Math.floor(look / KART_COUNT) % PAINT_COUNT;
+export const lookFlame = (look: number): number => Math.floor(look / (KART_COUNT * PAINT_COUNT)) % FLAME_COUNT;
+export const makeLook = (kart: number, paint: number, flame = 0): number => kart + paint * KART_COUNT + flame * KART_COUNT * PAINT_COUNT;
 export const EMOTE_COUNT = 12;        // preset quick-chat messages (see client EMOTES). No free text, so nothing rude can be sent.
 export const EMOTE_COOLDOWN_MS = 1500; // one emote per player per 1.5 seconds
 export const TRACK_COUNT = 5;
